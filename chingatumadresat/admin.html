@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panel Contador — Chinga tu Madre SAT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Ultra&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles-app.css">
+</head>
+<body>
+
+<div class="loading-screen" id="loading">
+  <div style="text-align:center">
+    <div class="spinner" style="width:32px;height:32px;margin:0 auto 16px"></div>
+    <div class="mono" style="font-size:11px;letter-spacing:.15em;color:#6b6552;text-transform:uppercase">Cargando panel admin…</div>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+
+  <header class="app-header">
+    <div class="logo display">CTM SAT</div>
+    <div class="mono" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;background:var(--rojo);color:var(--paper);padding:4px 10px;border-radius:3px">Admin · Contador</div>
+    <div class="user-chip">
+      <div class="avatar" id="hdr-avatar" style="background:var(--rojo)"></div>
+      <span id="hdr-name" style="font-weight:600"></span>
+      <button class="btn btn-sm btn-ghost" onclick="CTM.signOut()">Salir</button>
+    </div>
+  </header>
+
+  <div class="admin-shell">
+
+    <!-- Client list -->
+    <div class="client-list">
+      <div class="client-list-header">
+        <span>Clientes (<span id="client-count">0</span>)</span>
+        <div class="spinner" id="list-spinner" style="width:14px;height:14px"></div>
+      </div>
+      <div id="client-items">
+        <div class="empty">Cargando clientes…</div>
+      </div>
+    </div>
+
+    <!-- Client detail -->
+    <div class="admin-main" id="admin-main">
+      <div class="empty" style="margin-top:80px">
+        ← Selecciona un cliente para ver su información
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+<script>
+let ADMIN = null;
+let SELECTED_CLIENT = null;
+let CURRENT_TAB = 'resumen';
+
+(async () => {
+  const auth = await CTM.requireAdmin();
+  if (!auth) return;
+  ADMIN = auth.profile;
+
+  document.getElementById('hdr-avatar').textContent = (ADMIN.full_name || 'A').charAt(0).toUpperCase();
+  document.getElementById('hdr-name').textContent   = ADMIN.full_name || ADMIN.email;
+
+  await loadClients();
+
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('app').style.display = '';
+})();
+
+// ── Load client list ────────────────────────────────────────────────
+async function loadClients() {
+  const { data } = await CTM.db.from('profiles')
+    .select('*').eq('role', 'client').order('full_name');
+  const clients = data || [];
+  document.getElementById('client-count').textContent = clients.length;
+  document.getElementById('list-spinner').style.display = 'none';
+
+  const el = document.getElementById('client-items');
+  if (!clients.length) { el.innerHTML = '<div class="empty">Sin clientes registrados</div>'; return; }
+
+  el.innerHTML = clients.map(c => `
+    <div class="client-item" id="ci-${c.id}" onclick="selectClient(${JSON.stringify(c).replace(/"/g,'&quot;')})">
+      <div class="client-name">${c.full_name || c.email}</div>
+      <div class="client-meta">${c.rfc || 'RFC no registrado'} · ${c.regimen || '—'}</div>
+    </div>`).join('');
+}
+
+// ── Select client ────────────────────────────────────────────────────
+async function selectClient(client) {
+  SELECTED_CLIENT = client;
+  document.querySelectorAll('.client-item').forEach(el => el.classList.remove('selected'));
+  const ci = document.getElementById('ci-' + client.id);
+  if (ci) ci.classList.add('selected');
+  renderClientDetail(client);
+}
+
+function renderClientDetail(client) {
+  const main = document.getElementById('admin-main');
+  main.innerHTML = `
+    <div style="padding:24px 32px 0">
+      <div style="display:flex;align-items:end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:20px">
+        <div>
+          <div class="display" style="font-size:36px;line-height:1">${client.full_name || client.email}</div>
+          <div class="mono" style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#6b6552;margin-top:4px">
+            ${client.rfc || '—'} · ${client.regimen || '—'} · ${client.email}
+          </div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-sm btn-ghost" onclick="window.open('mailto:${client.email}')">Enviar correo</button>
+        </div>
+      </div>
+
+      <!-- KPIs (read only) -->
+      <div class="kpi-grid" id="adm-kpis">
+        <div class="kpi"><div class="kpi-lbl">Ingresos mes</div><div class="kpi-val" id="adm-k-ing">…</div></div>
+        <div class="kpi"><div class="kpi-lbl">Gastos deducibles</div><div class="kpi-val" id="adm-k-gas">…</div></div>
+        <div class="kpi"><div class="kpi-lbl">ISR pendiente</div><div class="kpi-val" id="adm-k-isr">…</div></div>
+        <div class="kpi"><div class="kpi-lbl">Saldo a favor</div><div class="kpi-val" style="color:var(--verde)" id="adm-k-fav">…</div></div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="admin-tabs">
+        <button class="admin-tab active" onclick="admTab('chat',this)">Chat</button>
+        <button class="admin-tab" onclick="admTab('txs',this)">+ Movimiento</button>
+        <button class="admin-tab" onclick="admTab('decls',this)">Declaraciones</button>
+        <button class="admin-tab" onclick="admTab('docs',this)">Documentos</button>
+      </div>
+
+      <!-- TAB: Chat -->
+      <div id="adm-tab-chat">
+        <div class="chat-wrap" style="max-width:100%">
+          <div class="chat-messages" id="adm-chat-msgs" style="height:320px">
+            <div class="empty">Cargando mensajes…</div>
+          </div>
+          <form class="chat-form" onsubmit="admSendMsg(event)">
+            <input type="text" id="adm-msg-input" placeholder="Responder como contador…" autocomplete="off">
+            <button type="submit">↑</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- TAB: + Movimiento -->
+      <div id="adm-tab-txs" style="display:none">
+        <div class="card" style="max-width:640px">
+          <div class="card-head"><h3>Registrar movimiento</h3></div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="field"><label>Nombre / Descripción</label><input type="text" id="tx-name" placeholder="Uber Eats — semana 1"></div>
+              <div class="field"><label>Categoría</label><input type="text" id="tx-cat" placeholder="Ingreso plataforma"></div>
+              <div class="field"><label>Monto (MXN)</label><input type="number" id="tx-amount" placeholder="4820.00" step="0.01"></div>
+              <div class="field"><label>Fecha</label><input type="date" id="tx-date"></div>
+              <div class="field"><label>Tipo</label>
+                <select id="tx-dir">
+                  <option value="in">Ingreso</option>
+                  <option value="out">Gasto / Egreso</option>
+                </select>
+              </div>
+              <div class="field"><label>¿Es deducible?</label>
+                <select id="tx-ded">
+                  <option value="false">No</option>
+                  <option value="true">Sí — deducible</option>
+                </select>
+              </div>
+              <div class="field span2"><label>Notas</label><input type="text" id="tx-notes" placeholder="Opcional"></div>
+            </div>
+            <div id="tx-msg" style="display:none;margin-bottom:12px;font-size:13px"></div>
+            <button class="btn btn-dark" onclick="addTransaction()">Registrar movimiento →</button>
+          </div>
+        </div>
+
+        <!-- Existing txs -->
+        <div class="card" style="margin-top:16px">
+          <div class="card-head"><h3>Movimientos registrados</h3></div>
+          <div class="card-body" style="padding-top:4px" id="adm-tx-list">
+            <div class="empty">Cargando…</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: Declaraciones -->
+      <div id="adm-tab-decls" style="display:none">
+        <div class="card" style="max-width:640px;margin-bottom:16px">
+          <div class="card-head"><h3>Nueva declaración</h3></div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="field"><label>Periodo</label><input type="text" id="dc-period" placeholder="Nov 2025"></div>
+              <div class="field"><label>Vencimiento</label><input type="date" id="dc-due"></div>
+              <div class="field"><label>ISR (MXN)</label><input type="number" id="dc-isr" placeholder="0.00" step="0.01"></div>
+              <div class="field"><label>IVA (MXN)</label><input type="number" id="dc-iva" placeholder="0.00" step="0.01"></div>
+              <div class="field"><label>Saldo a favor</label><input type="number" id="dc-favor" placeholder="0.00" step="0.01"></div>
+              <div class="field"><label>Estado</label>
+                <select id="dc-status">
+                  <option value="pending">Pendiente</option>
+                  <option value="submitted">Presentada</option>
+                  <option value="paid">Pagada</option>
+                </select>
+              </div>
+              <div class="field span2"><label>Notas para el cliente</label><input type="text" id="dc-notes"></div>
+            </div>
+            <div id="dc-msg" style="display:none;margin-bottom:12px;font-size:13px"></div>
+            <button class="btn btn-dark" onclick="addDeclaration()">Crear declaración →</button>
+          </div>
+        </div>
+
+        <!-- Existing declarations -->
+        <div id="adm-decl-wrap"><div class="empty">Cargando…</div></div>
+      </div>
+
+      <!-- TAB: Documentos -->
+      <div id="adm-tab-docs" style="display:none">
+        <div class="file-list" id="adm-doc-list"><div class="empty">Cargando…</div></div>
+      </div>
+
+    </div>
+  `;
+
+  // Set today's date as default
+  document.getElementById('tx-date').value = new Date().toISOString().split('T')[0];
+
+  // Load data
+  loadAdmKPIs(client.id);
+  loadAdmChat(client.id);
+}
+
+// ── Admin Tabs ────────────────────────────────────────────────────────
+function admTab(name, btn) {
+  CURRENT_TAB = name;
+  ['chat','txs','decls','docs'].forEach(t => {
+    document.getElementById('adm-tab-' + t).style.display = t === name ? '' : 'none';
+  });
+  document.querySelectorAll('.admin-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (name === 'txs')   loadAdmTxs(SELECTED_CLIENT.id);
+  if (name === 'decls') loadAdmDecls(SELECTED_CLIENT.id);
+  if (name === 'docs')  loadAdmDocs(SELECTED_CLIENT.id);
+}
+
+// ── KPIs ──────────────────────────────────────────────────────────────
+async function loadAdmKPIs(clientId) {
+  const kpis = await CTM.calcKPIs(clientId);
+  const fmt = n => '$' + Math.round(n).toLocaleString('es-MX');
+  document.getElementById('adm-k-ing').textContent = fmt(kpis.ingresos);
+  document.getElementById('adm-k-gas').textContent = fmt(kpis.gastos);
+  document.getElementById('adm-k-isr').textContent = fmt(kpis.isr);
+  document.getElementById('adm-k-fav').textContent = fmt(kpis.saldo_favor);
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────
+let admMsgs = [];
+async function loadAdmChat(clientId) {
+  admMsgs = await CTM.getMessages(clientId);
+  renderAdmChat();
+}
+
+function renderAdmChat() {
+  const el = document.getElementById('adm-chat-msgs');
+  if (!el) return;
+  if (!admMsgs.length) { el.innerHTML = '<div class="empty">Sin mensajes aún</div>'; return; }
+  el.innerHTML = admMsgs.map(m => `
+    <div class="bubble ${m.sender_role === 'admin' ? 'user' : 'bot'}">
+      ${m.content}
+      <span class="bubble-time">${m.sender_role === 'admin' ? 'Tú (contador)' : SELECTED_CLIENT.full_name || 'Cliente'} · ${new Date(m.created_at).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}</span>
+    </div>`).join('');
+  el.scrollTop = el.scrollHeight;
+}
+
+async function admSendMsg(e) {
+  e.preventDefault();
+  const input = document.getElementById('adm-msg-input');
+  const content = input.value.trim();
+  if (!content || !SELECTED_CLIENT) return;
+  input.value = '';
+  const { error } = await CTM.sendMessage(SELECTED_CLIENT.id, content, 'admin');
+  if (!error) await loadAdmChat(SELECTED_CLIENT.id);
+}
+
+// ── Transactions ──────────────────────────────────────────────────────
+async function loadAdmTxs(clientId) {
+  const txs = await CTM.getTransactions(clientId);
+  const el = document.getElementById('adm-tx-list');
+  if (!txs.length) { el.innerHTML = '<div class="empty">Sin movimientos</div>'; return; }
+  el.innerHTML = txs.map(t => `
+    <div class="tx-row">
+      <div class="tx-dot ${t.direction === 'out' ? 'out' : ''}"></div>
+      <div class="tx-name">${t.name}<small>${t.category || ''} · ${t.tx_date}</small></div>
+      <span class="tx-tag">${t.deductible ? 'DEDUCIBLE' : t.direction === 'in' ? 'INGRESO' : 'GASTO'}</span>
+      <div class="tx-amt" style="color:${t.direction === 'in' ? 'var(--verde)' : 'var(--ink)'}">
+        ${t.direction === 'in' ? '+' : '−'}$${Number(t.amount).toLocaleString('es-MX')}
+      </div>
+    </div>`).join('');
+}
+
+async function addTransaction() {
+  if (!SELECTED_CLIENT) return;
+  const name   = document.getElementById('tx-name').value.trim();
+  const amount = parseFloat(document.getElementById('tx-amount').value);
+  const msg    = document.getElementById('tx-msg');
+  if (!name || !amount) { showAdmMsg(msg, 'Nombre y monto son requeridos', true); return; }
+
+  const { error } = await CTM.db.from('transactions').insert({
+    client_id:  SELECTED_CLIENT.id,
+    name,
+    category:   document.getElementById('tx-cat').value.trim(),
+    amount,
+    direction:  document.getElementById('tx-dir').value,
+    deductible: document.getElementById('tx-ded').value === 'true',
+    tx_date:    document.getElementById('tx-date').value,
+    notes:      document.getElementById('tx-notes').value.trim(),
+  });
+
+  if (error) { showAdmMsg(msg, 'Error: ' + error.message, true); return; }
+  showAdmMsg(msg, '✓ Movimiento registrado');
+  ['tx-name','tx-cat','tx-amount','tx-notes'].forEach(id => document.getElementById(id).value = '');
+  loadAdmTxs(SELECTED_CLIENT.id);
+  loadAdmKPIs(SELECTED_CLIENT.id);
+}
+
+// ── Declarations ───────────────────────────────────────────────────────
+async function loadAdmDecls(clientId) {
+  const decls = await CTM.getDeclarations(clientId);
+  const el = document.getElementById('adm-decl-wrap');
+  if (!decls.length) { el.innerHTML = '<div class="empty">Sin declaraciones</div>'; return; }
+  const fmt = n => '$' + Math.round(n).toLocaleString('es-MX');
+  el.innerHTML = `<table class="decl-table">
+    <thead><tr><th>Periodo</th><th>ISR</th><th>IVA</th><th>A favor</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    ${decls.map(d => `<tr>
+      <td><b>${d.period}</b></td>
+      <td>${fmt(d.isr)}</td><td>${fmt(d.iva)}</td>
+      <td style="color:var(--verde)">${fmt(d.saldo_favor)}</td>
+      <td><span class="badge ${d.status}">${d.status}</span></td>
+      <td>
+        <button class="btn btn-sm" onclick="updateDeclStatus('${d.id}','submitted')">Presentar</button>
+        <button class="btn btn-sm btn-dark" onclick="updateDeclStatus('${d.id}','paid')" style="margin-left:4px">Pagada</button>
+      </td>
+    </tr>`).join('')}
+    </tbody></table>`;
+}
+
+async function addDeclaration() {
+  if (!SELECTED_CLIENT) return;
+  const period = document.getElementById('dc-period').value.trim();
+  const msg    = document.getElementById('dc-msg');
+  if (!period) { showAdmMsg(msg, 'El periodo es requerido', true); return; }
+
+  const { error } = await CTM.db.from('declarations').insert({
+    client_id:   SELECTED_CLIENT.id,
+    period,
+    isr:         parseFloat(document.getElementById('dc-isr').value) || 0,
+    iva:         parseFloat(document.getElementById('dc-iva').value) || 0,
+    saldo_favor: parseFloat(document.getElementById('dc-favor').value) || 0,
+    status:      document.getElementById('dc-status').value,
+    due_date:    document.getElementById('dc-due').value || null,
+    notes:       document.getElementById('dc-notes').value.trim(),
+  });
+
+  if (error) { showAdmMsg(msg, 'Error: ' + error.message, true); return; }
+  showAdmMsg(msg, '✓ Declaración creada');
+  loadAdmDecls(SELECTED_CLIENT.id);
+  loadAdmKPIs(SELECTED_CLIENT.id);
+}
+
+async function updateDeclStatus(id, status) {
+  await CTM.db.from('declarations').update({ status, submitted_at: new Date().toISOString() }).eq('id', id);
+  loadAdmDecls(SELECTED_CLIENT.id);
+}
+
+// ── Documents ──────────────────────────────────────────────────────────
+async function loadAdmDocs(clientId) {
+  const docs = await CTM.getDocuments(clientId);
+  const el = document.getElementById('adm-doc-list');
+  if (!docs.length) { el.innerHTML = '<div class="empty">El cliente no ha subido documentos</div>'; return; }
+  el.innerHTML = docs.map(d => `
+    <div class="file-item">
+      <div class="file-icon">${d.doc_type === 'cfdi' ? 'XML' : 'DOC'}</div>
+      <div class="file-meta">
+        <div class="file-name">${d.name}</div>
+        <div class="file-sub">${d.doc_type} · ${fmt_bytes(d.size_bytes)} · ${new Date(d.uploaded_at).toLocaleDateString('es-MX')}</div>
+      </div>
+      <button class="btn btn-sm" onclick="admDownload('${d.storage_path}')">Descargar</button>
+    </div>`).join('');
+}
+
+async function admDownload(path) {
+  const url = await CTM.getDocumentUrl(path);
+  if (url) window.open(url, '_blank');
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────
+function showAdmMsg(el, msg, isError = false) {
+  el.textContent = msg;
+  el.style.color = isError ? 'var(--rojo)' : 'var(--verde)';
+  el.style.display = '';
+  setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+function fmt_bytes(b) {
+  if (!b) return '';
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1048576).toFixed(1) + ' MB';
+}
+</script>
+</body>
+</html>

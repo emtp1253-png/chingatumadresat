@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Iniciar sesión — Chinga tu Madre SAT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Ultra&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles-app.css">
+</head>
+<body>
+<div class="auth-page">
+  <div class="auth-box">
+
+    <div class="auth-header">
+      <div class="logo">CHINGA TU<br>MADRE S.A.T.</div>
+      <p>contabilidad popular · acceso privado</p>
+    </div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" onclick="showTab('login')">Entrar</button>
+      <button class="auth-tab" onclick="showTab('register')">Registrarse</button>
+    </div>
+
+    <!-- LOGIN -->
+    <div id="tab-login" class="auth-body">
+      <div id="login-error" class="auth-error"></div>
+      <div class="field">
+        <label>Correo electrónico</label>
+        <input type="email" id="login-email" placeholder="tu@correo.com" autocomplete="email">
+      </div>
+      <div class="field">
+        <label>Contraseña</label>
+        <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:8px" onclick="doLogin()">
+        Entrar a mi panel →
+      </button>
+      <div style="text-align:center;margin-top:18px;font-size:13px;color:#6b6552">
+        ¿Primera vez? Usa la pestaña <b>Registrarse</b>
+      </div>
+    </div>
+
+    <!-- REGISTER -->
+    <div id="tab-register" class="auth-body" style="display:none">
+      <div id="reg-error"   class="auth-error"></div>
+      <div id="reg-success" class="auth-success"></div>
+      <div class="field">
+        <label>Nombre completo</label>
+        <input type="text" id="reg-name" placeholder="María García López">
+      </div>
+      <div class="field">
+        <label>Correo electrónico</label>
+        <input type="email" id="reg-email" placeholder="tu@correo.com">
+      </div>
+      <div class="field">
+        <label>Contraseña</label>
+        <input type="password" id="reg-pass" placeholder="Mínimo 8 caracteres">
+      </div>
+      <div class="field">
+        <label>RFC</label>
+        <input type="text" id="reg-rfc" placeholder="GALO850321KJ4" maxlength="13" style="text-transform:uppercase">
+      </div>
+      <div class="field">
+        <label>Régimen fiscal</label>
+        <select id="reg-regimen">
+          <option value="RESICO">RESICO — Régimen Simplificado de Confianza</option>
+          <option value="PFAE">PFAE — Persona Física Actividad Empresarial</option>
+          <option value="Asalariado">Asalariado — Sueldos y salarios</option>
+          <option value="Plataformas">Plataformas digitales (Uber, Rappi…)</option>
+          <option value="AGAPES">AGAPES — Ganaderos y agricultores</option>
+          <option value="PyME">PyME — Persona Moral</option>
+        </select>
+      </div>
+      <button class="btn btn-dark" style="width:100%;justify-content:center;margin-top:8px" onclick="doRegister()">
+        Crear mi cuenta →
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+<script>
+  // Redirect if already logged in
+  (async () => {
+    const session = await CTM.getSession();
+    if (!session) return;
+    const profile = await CTM.getProfile(session.user.id);
+    window.location.href = profile?.role === 'admin' ? 'admin.html' : 'dashboard.html';
+  })();
+
+  function showTab(tab) {
+    document.getElementById('tab-login').style.display    = tab === 'login'    ? '' : 'none';
+    document.getElementById('tab-register').style.display = tab === 'register' ? '' : 'none';
+    document.querySelectorAll('.auth-tab').forEach((el, i) => {
+      el.classList.toggle('active', (tab === 'login' && i === 0) || (tab === 'register' && i === 1));
+    });
+  }
+
+  async function doLogin() {
+    const email = document.getElementById('login-email').value.trim();
+    const pass  = document.getElementById('login-pass').value;
+    const errEl = document.getElementById('login-error');
+    errEl.className = 'auth-error';
+
+    if (!email || !pass) { showErr(errEl, 'Ingresa correo y contraseña.'); return; }
+
+    const btn = event.target;
+    btn.textContent = 'Entrando…'; btn.disabled = true;
+
+    const { data, error } = await CTM.signIn(email, pass);
+    btn.textContent = 'Entrar a mi panel →'; btn.disabled = false;
+
+    if (error) { showErr(errEl, error.message === 'Invalid login credentials' ? 'Correo o contraseña incorrectos.' : error.message); return; }
+    const profile = await CTM.getProfile(data.user.id);
+    window.location.href = profile?.role === 'admin' ? 'admin.html' : 'dashboard.html';
+  }
+
+  async function doRegister() {
+    const name    = document.getElementById('reg-name').value.trim();
+    const email   = document.getElementById('reg-email').value.trim();
+    const pass    = document.getElementById('reg-pass').value;
+    const rfc     = document.getElementById('reg-rfc').value.trim().toUpperCase();
+    const regimen = document.getElementById('reg-regimen').value;
+    const errEl   = document.getElementById('reg-error');
+    const okEl    = document.getElementById('reg-success');
+
+    errEl.className = 'auth-error';
+    okEl.className  = 'auth-success';
+
+    if (!name || !email || !pass) { showErr(errEl, 'Llena todos los campos requeridos.'); return; }
+    if (pass.length < 8) { showErr(errEl, 'La contraseña debe tener al menos 8 caracteres.'); return; }
+
+    const btn = event.target;
+    btn.textContent = 'Creando cuenta…'; btn.disabled = true;
+
+    const { error } = await CTM.signUp(email, pass, name, rfc, regimen);
+    btn.textContent = 'Crear mi cuenta →'; btn.disabled = false;
+
+    if (error) { showErr(errEl, error.message); return; }
+    okEl.textContent = '¡Listo! Revisa tu correo para confirmar tu cuenta, luego inicia sesión.';
+    okEl.className = 'auth-success show';
+  }
+
+  function showErr(el, msg) {
+    el.textContent = msg;
+    el.className = 'auth-error show';
+  }
+
+  // Enter key support
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (!document.getElementById('tab-register').hidden) doRegister();
+    else doLogin();
+  });
+</script>
+</body>
+</html>

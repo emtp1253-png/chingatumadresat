@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mi Panel — Chinga tu Madre SAT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Ultra&family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles-app.css">
+</head>
+<body>
+
+<!-- Loading -->
+<div class="loading-screen" id="loading">
+  <div style="text-align:center">
+    <div class="spinner" style="width:32px;height:32px;margin:0 auto 16px"></div>
+    <div class="mono" style="font-size:11px;letter-spacing:.15em;color:#6b6552;text-transform:uppercase">Cargando tu panel…</div>
+  </div>
+</div>
+
+<!-- App (hidden until auth) -->
+<div id="app" style="display:none">
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="logo display">CTM SAT</div>
+    <div class="mono" style="font-size:11px;letter-spacing:.1em;color:#6b6552;text-transform:uppercase" id="hdr-regimen"></div>
+    <div class="user-chip">
+      <div class="avatar" id="hdr-avatar"></div>
+      <span id="hdr-name" style="font-weight:600"></span>
+      <button class="btn btn-sm btn-ghost" onclick="CTM.signOut()">Salir</button>
+    </div>
+  </header>
+
+  <div class="dash-shell">
+
+    <!-- Sidebar -->
+    <nav class="dash-sidebar">
+      <a class="active" onclick="showPanel('resumen')" id="nav-resumen">
+        <span class="ico">◉</span> Resumen
+      </a>
+      <a onclick="showPanel('documentos')" id="nav-documentos">
+        <span class="ico">▤</span> Mis documentos
+      </a>
+      <a onclick="showPanel('movimientos')" id="nav-movimientos">
+        <span class="ico">$</span> Movimientos
+      </a>
+      <a onclick="showPanel('declaraciones')" id="nav-declaraciones">
+        <span class="ico">≡</span> Declaraciones
+      </a>
+      <a onclick="showPanel('chat')" id="nav-chat">
+        <span class="ico">💬</span> Chat con contador
+      </a>
+      <a onclick="showPanel('perfil')" id="nav-perfil">
+        <span class="ico">?</span> Mi perfil
+      </a>
+    </nav>
+
+    <!-- Main -->
+    <main class="dash-main">
+
+      <!-- ═══ RESUMEN ═══ -->
+      <div class="panel active" id="panel-resumen">
+        <div class="panel-title">Hola, <span id="res-name">…</span>.</div>
+        <div class="panel-sub" id="res-period">Cargando…</div>
+
+        <!-- Alert declaración pendiente -->
+        <div id="res-alert" style="display:none" class="alert" style="margin-bottom:20px">
+          <span class="alert-tag">!</span>
+          <div style="flex:1">
+            <b id="res-alert-txt"></b>
+          </div>
+          <button class="btn btn-sm btn-dark" onclick="showPanel('declaraciones')">Ver declaración →</button>
+        </div>
+
+        <!-- KPIs -->
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-lbl">Ingresos del mes</div>
+            <div class="kpi-val" id="kpi-ingresos">—</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-lbl">Gastos deducibles</div>
+            <div class="kpi-val" id="kpi-gastos">—</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-lbl">ISR estimado</div>
+            <div class="kpi-val" id="kpi-isr">—</div>
+            <span class="kpi-delta neg" id="kpi-isr-delta" style="display:none"></span>
+          </div>
+          <div class="kpi">
+            <div class="kpi-lbl">Saldo a favor acumulado</div>
+            <div class="kpi-val" style="color:var(--verde)" id="kpi-favor">—</div>
+          </div>
+        </div>
+
+        <!-- Recent transactions preview -->
+        <div class="card" style="margin-top:0">
+          <div class="card-head">
+            <h3>Últimos movimientos</h3>
+            <button class="btn btn-sm btn-ghost" onclick="showPanel('movimientos')">Ver todos →</button>
+          </div>
+          <div class="card-body" style="padding-top:4px" id="res-txs">
+            <div class="empty">Sin movimientos registrados aún</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ DOCUMENTOS ═══ -->
+      <div class="panel" id="panel-documentos">
+        <div class="panel-title">Mis documentos</div>
+        <div class="panel-sub">Sube CFDIs, estados de cuenta, comprobantes de gastos</div>
+
+        <div class="upload-area" id="drop-zone" onclick="document.getElementById('file-input').click()">
+          <div class="upload-icon">📄</div>
+          <p><b>Arrastra aquí</b> o haz clic para seleccionar</p>
+          <small>PDF, XML, JPG, PNG · Máx 20 MB por archivo</small>
+          <input type="file" id="file-input" multiple accept=".pdf,.xml,.jpg,.jpeg,.png" onchange="handleFileSelect(event)">
+        </div>
+
+        <div class="upload-type-select">
+          <span style="font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#6b6552;align-self:center">Tipo:</span>
+          <button class="upload-type-btn selected" data-type="cfdi" onclick="selectType(this)">CFDI</button>
+          <button class="upload-type-btn" data-type="estado_cuenta" onclick="selectType(this)">Estado de cuenta</button>
+          <button class="upload-type-btn" data-type="comprobante" onclick="selectType(this)">Comprobante</button>
+          <button class="upload-type-btn" data-type="otro" onclick="selectType(this)">Otro</button>
+        </div>
+
+        <div id="upload-status" style="margin-top:12px;font-size:13px;color:var(--verde);display:none"></div>
+
+        <div class="file-list" id="file-list">
+          <div class="empty">Aún no has subido documentos</div>
+        </div>
+      </div>
+
+      <!-- ═══ MOVIMIENTOS ═══ -->
+      <div class="panel" id="panel-movimientos">
+        <div class="panel-title">Movimientos</div>
+        <div class="panel-sub">Tu historial de ingresos y gastos</div>
+        <div class="card">
+          <div class="card-body" style="padding-top:4px" id="all-txs">
+            <div class="empty">Sin movimientos aún — tu contador los irá registrando</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ DECLARACIONES ═══ -->
+      <div class="panel" id="panel-declaraciones">
+        <div class="panel-title">Mis declaraciones</div>
+        <div class="panel-sub">Historial de presentaciones ante el SAT</div>
+        <div id="decl-wrap">
+          <div class="empty">Sin declaraciones registradas aún</div>
+        </div>
+      </div>
+
+      <!-- ═══ CHAT ═══ -->
+      <div class="panel" id="panel-chat">
+        <div class="panel-title">Chat con tu contador</div>
+        <div class="panel-sub">Tiempo de respuesta promedio: 11 minutos en horario hábil</div>
+        <div class="chat-wrap">
+          <div class="chat-messages" id="chat-messages">
+            <div class="empty">Escribe tu primera pregunta</div>
+          </div>
+          <form class="chat-form" onsubmit="sendMsg(event)">
+            <input type="text" id="msg-input" placeholder="Escribe tu mensaje…" autocomplete="off">
+            <button type="submit">↑</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- ═══ PERFIL ═══ -->
+      <div class="panel" id="panel-perfil">
+        <div class="panel-title">Mi perfil</div>
+        <div class="panel-sub">Tus datos fiscales y de contacto</div>
+        <div style="max-width:480px">
+          <div class="field"><label>Nombre completo</label><input type="text" id="p-name"></div>
+          <div class="field"><label>RFC</label><input type="text" id="p-rfc" style="text-transform:uppercase"></div>
+          <div class="field"><label>Régimen fiscal</label>
+            <select id="p-regimen">
+              <option value="RESICO">RESICO</option>
+              <option value="PFAE">PFAE</option>
+              <option value="Asalariado">Asalariado</option>
+              <option value="Plataformas">Plataformas digitales</option>
+              <option value="AGAPES">AGAPES</option>
+              <option value="PyME">PyME</option>
+            </select>
+          </div>
+          <div class="field"><label>Teléfono</label><input type="tel" id="p-phone" placeholder="55 1234 5678"></div>
+          <div id="perfil-msg" style="display:none;margin-bottom:12px;font-size:13px;color:var(--verde)"></div>
+          <button class="btn btn-dark" onclick="saveProfile()">Guardar cambios</button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+<script>
+let PROFILE = null;
+let selectedDocType = 'cfdi';
+
+// ── Init ────────────────────────────────────────────────────────────
+(async () => {
+  let auth;
+  try { auth = await CTM.requireAuth('index.html'); } catch(e) {
+    document.getElementById('loading').innerHTML =
+      `<div style="text-align:center;color:#c0392b;font-size:13px">Error de conexión: ${e.message}<br><br><button onclick="location.reload()">Reintentar</button></div>`;
+    return;
+  }
+  if (!auth) return;
+
+  if (!auth.profile) {
+    document.getElementById('loading').innerHTML = `
+      <div style="text-align:center;padding:40px">
+        <div style="font-size:15px;color:#c0392b;margin-bottom:12px">⚠ No se encontró tu perfil</div>
+        <div style="font-size:13px;color:#6b6552;margin-bottom:20px">Tu cuenta existe pero no tiene perfil registrado.<br>
+        Contacta al administrador o cierra sesión e intenta de nuevo.</div>
+        <button class="btn btn-dark" onclick="CTM.signOut()">Cerrar sesión</button>
+      </div>`;
+    return;
+  }
+
+  PROFILE = auth.profile;
+
+  // Header
+  const initials = (PROFILE.full_name || PROFILE.email || '?').charAt(0).toUpperCase();
+  document.getElementById('hdr-avatar').textContent   = initials;
+  document.getElementById('hdr-name').textContent     = PROFILE.full_name || PROFILE.email;
+  document.getElementById('hdr-regimen').textContent  = PROFILE.regimen || '';
+  document.getElementById('res-name').textContent     = (PROFILE.full_name || '').split(' ')[0];
+
+  // Period
+  const now = new Date();
+  document.getElementById('res-period').textContent =
+    `Régimen ${PROFILE.regimen || '—'} · RFC ${PROFILE.rfc || '—'} · ${now.toLocaleString('es-MX',{month:'long',year:'numeric'})}`;
+
+  // Perfil form
+  document.getElementById('p-name').value    = PROFILE.full_name || '';
+  document.getElementById('p-rfc').value     = PROFILE.rfc || '';
+  document.getElementById('p-phone').value   = PROFILE.phone || '';
+  document.getElementById('p-regimen').value = PROFILE.regimen || 'RESICO';
+
+  await loadResumen();
+
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('app').style.display = '';
+})();
+
+// ── Nav ─────────────────────────────────────────────────────────────
+function showPanel(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.dash-sidebar a').forEach(a => a.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.getElementById('nav-' + name).classList.add('active');
+  if (name === 'chat')         loadChat();
+  if (name === 'documentos')   loadDocs();
+  if (name === 'movimientos')  loadAllTxs();
+  if (name === 'declaraciones') loadDecls();
+}
+
+// ── Resumen ──────────────────────────────────────────────────────────
+async function loadResumen() {
+  const kpis = await CTM.calcKPIs(PROFILE.id);
+  const fmt = n => '$' + Math.round(n).toLocaleString('es-MX');
+  document.getElementById('kpi-ingresos').textContent = fmt(kpis.ingresos);
+  document.getElementById('kpi-gastos').textContent   = fmt(kpis.gastos);
+  document.getElementById('kpi-isr').textContent      = fmt(kpis.isr);
+  document.getElementById('kpi-favor').textContent    = fmt(kpis.saldo_favor);
+
+  if (kpis.pending) {
+    const alert = document.getElementById('res-alert');
+    alert.style.display = 'flex';
+    document.getElementById('res-alert-txt').textContent =
+      `Declaración ${kpis.pending.period} pendiente — ISR: ${fmt(kpis.pending.isr)}`;
+    const delta = document.getElementById('kpi-isr-delta');
+    delta.textContent = `vence ${kpis.pending.due_date || '—'}`;
+    delta.style.display = '';
+  }
+
+  // Recent txs
+  const txs = await CTM.getTransactions(PROFILE.id);
+  renderTxRows(txs.slice(0, 5), 'res-txs');
+}
+
+// ── Transactions ─────────────────────────────────────────────────────
+async function loadAllTxs() {
+  const txs = await CTM.getTransactions(PROFILE.id);
+  renderTxRows(txs, 'all-txs');
+}
+
+function renderTxRows(txs, containerId) {
+  const el = document.getElementById(containerId);
+  if (!txs.length) { el.innerHTML = '<div class="empty">Sin movimientos aún</div>'; return; }
+  el.innerHTML = txs.map(t => `
+    <div class="tx-row">
+      <div class="tx-dot ${t.direction === 'out' ? 'out' : ''}"></div>
+      <div class="tx-name">
+        ${t.name}
+        <small>${t.category || ''} · ${t.tx_date}</small>
+      </div>
+      <span class="tx-tag">${t.deductible ? 'DEDUCIBLE' : t.direction === 'in' ? 'INGRESO' : 'GASTO'}</span>
+      <div class="tx-amt" style="color:${t.direction === 'in' ? 'var(--verde)' : 'var(--ink)'}">
+        ${t.direction === 'in' ? '+' : '−'}$${Number(t.amount).toLocaleString('es-MX')}
+      </div>
+    </div>`).join('');
+}
+
+// ── Documents ─────────────────────────────────────────────────────────
+async function loadDocs() {
+  const docs = await CTM.getDocuments(PROFILE.id);
+  const el = document.getElementById('file-list');
+  if (!docs.length) { el.innerHTML = '<div class="empty">Aún no has subido documentos</div>'; return; }
+  el.innerHTML = docs.map(d => `
+    <div class="file-item">
+      <div class="file-icon">${d.doc_type === 'cfdi' ? 'XML' : d.doc_type === 'estado_cuenta' ? 'EDO' : 'DOC'}</div>
+      <div class="file-meta">
+        <div class="file-name">${d.name}</div>
+        <div class="file-sub">${d.doc_type} · ${fmt_bytes(d.size_bytes)} · ${new Date(d.uploaded_at).toLocaleDateString('es-MX')}</div>
+      </div>
+      <button class="btn btn-sm" onclick="downloadDoc('${d.storage_path}')">Descargar</button>
+    </div>`).join('');
+}
+
+function selectType(btn) {
+  document.querySelectorAll('.upload-type-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  selectedDocType = btn.dataset.type;
+}
+
+// Drag & drop
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  uploadFiles(Array.from(e.dataTransfer.files));
+});
+
+function handleFileSelect(e) { uploadFiles(Array.from(e.target.files)); }
+
+async function uploadFiles(files) {
+  const status = document.getElementById('upload-status');
+  status.style.display = '';
+  for (const file of files) {
+    status.textContent = `Subiendo ${file.name}…`;
+    const { error } = await CTM.uploadDocument(PROFILE.id, file, selectedDocType);
+    if (error) { status.style.color = 'var(--rojo)'; status.textContent = `Error: ${error.message}`; return; }
+  }
+  status.style.color = 'var(--verde)';
+  status.textContent = `✓ ${files.length} archivo(s) subido(s)`;
+  setTimeout(() => { status.style.display = 'none'; }, 3000);
+  loadDocs();
+}
+
+async function downloadDoc(path) {
+  const url = await CTM.getDocumentUrl(path);
+  if (url) window.open(url, '_blank');
+}
+
+// ── Declarations ──────────────────────────────────────────────────────
+async function loadDecls() {
+  const decls = await CTM.getDeclarations(PROFILE.id);
+  const el = document.getElementById('decl-wrap');
+  if (!decls.length) { el.innerHTML = '<div class="empty">Sin declaraciones registradas aún</div>'; return; }
+  const fmt = n => '$' + Math.round(n).toLocaleString('es-MX');
+  el.innerHTML = `<table class="decl-table">
+    <thead><tr>
+      <th>Periodo</th><th>ISR</th><th>IVA</th><th>Saldo a favor</th><th>Vencimiento</th><th>Estado</th>
+    </tr></thead>
+    <tbody>
+    ${decls.map(d => `<tr>
+      <td><b>${d.period}</b></td>
+      <td>${fmt(d.isr)}</td>
+      <td>${fmt(d.iva)}</td>
+      <td style="color:var(--verde)">${fmt(d.saldo_favor)}</td>
+      <td>${d.due_date || '—'}</td>
+      <td><span class="badge ${d.status}">${d.status === 'pending' ? 'Pendiente' : d.status === 'submitted' ? 'Presentada' : 'Pagada'}</span></td>
+    </tr>`).join('')}
+    </tbody></table>`;
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────
+let chatLoaded = false;
+async function loadChat() {
+  const msgs = await CTM.getMessages(PROFILE.id);
+  renderMessages(msgs);
+  if (!chatLoaded) {
+    // Real-time subscription
+    CTM.db.channel('chat-' + PROFILE.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `client_id=eq.${PROFILE.id}` },
+        payload => renderMessages([...document.querySelectorAll('.bubble')].map(() => null), payload.new))
+      .subscribe();
+    chatLoaded = true;
+  }
+}
+
+let allMsgs = [];
+function renderMessages(msgs, newMsg) {
+  if (newMsg) { allMsgs.push(newMsg); }
+  else { allMsgs = msgs; }
+  const el = document.getElementById('chat-messages');
+  if (!allMsgs.length) { el.innerHTML = '<div class="empty">Escribe tu primera pregunta</div>'; return; }
+  el.innerHTML = allMsgs.map(m => `
+    <div class="bubble ${m.sender_role === 'client' ? 'user' : 'bot'}">
+      ${m.content}
+      <span class="bubble-time">${m.sender_role === 'client' ? 'Tú' : 'Contador'} · ${new Date(m.created_at).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}</span>
+    </div>`).join('');
+  el.scrollTop = el.scrollHeight;
+}
+
+async function sendMsg(e) {
+  e.preventDefault();
+  const input = document.getElementById('msg-input');
+  const content = input.value.trim();
+  if (!content) return;
+  input.value = '';
+  const { error } = await CTM.sendMessage(PROFILE.id, content, 'client');
+  if (!error) await loadChat();
+}
+
+// ── Profile ───────────────────────────────────────────────────────────
+async function saveProfile() {
+  const { error } = await CTM.db.from('profiles').update({
+    full_name: document.getElementById('p-name').value.trim(),
+    rfc:       document.getElementById('p-rfc').value.trim().toUpperCase(),
+    regimen:   document.getElementById('p-regimen').value,
+    phone:     document.getElementById('p-phone').value.trim(),
+  }).eq('id', PROFILE.id);
+  const msg = document.getElementById('perfil-msg');
+  msg.style.display = '';
+  msg.textContent = error ? '✗ Error al guardar: ' + error.message : '✓ Perfil actualizado';
+  msg.style.color = error ? 'var(--rojo)' : 'var(--verde)';
+  setTimeout(() => { msg.style.display = 'none'; }, 3000);
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────
+function fmt_bytes(b) {
+  if (!b) return '';
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1048576).toFixed(1) + ' MB';
+}
+</script>
+</body>
+</html>
